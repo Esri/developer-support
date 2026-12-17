@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>04 — Popup template</title>
+    <!-- ArcGIS Maps SDK for JavaScript (CDN, as in the official samples). -->
+    <script type="module" src="https://js.arcgis.com/5.2/"></script>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      arcgis-map { display: block; height: 100%; width: 100%; }
+
+    </style>
+  </head>
+  <body>
+    <!-- Related official sample/reference: https://developers.arcgis.com/javascript/latest/sample-code/intro-featurelayer/ -->
+    <arcgis-map basemap="hybrid" center="-82.44, 35.61" zoom="15" popup-component-enabled>
+      <arcgis-zoom slot="top-left"></arcgis-zoom>
+      <arcgis-popup slot="popup"></arcgis-popup>
+      <arcgis-legend slot="bottom-right"></arcgis-legend>
+    </arcgis-map>
+    <script type="module">
+      const FeatureLayer = await $arcgis.import("@arcgis/core/layers/FeatureLayer.js");
+
+      const viewElement = document.querySelector("arcgis-map");
+      await viewElement.viewOnReady();
+
+      // Challenge 3 — named symbols, as in Visualize data with class breaks.
+      const smallTree = {
+        type: "simple-marker", // autocasts as SimpleMarkerSymbol
+        color: "#a6d96a",
+        size: 6,
+        outline: { color: "white", width: 0.5 }
+      };
+
+      const mediumTree = {
+        type: "simple-marker",
+        color: "#16834a",
+        size: 9,
+        outline: { color: "white", width: 0.5 }
+      };
+
+      const largeTree = {
+        type: "simple-marker",
+        color: "#ef932d",
+        size: 12,
+        outline: { color: "white", width: 0.5 }
+      };
+
+      const renderer = {
+        type: "class-breaks", // autocasts as ClassBreaksRenderer
+        field: "Crown_Height",
+        legendOptions: { title: "Crown height (ft)" },
+        defaultSymbol: {
+          type: "simple-marker",
+          color: "gray",
+          size: 6
+        },
+        defaultLabel: "Other / no data",
+        classBreakInfos: [
+          {
+            minValue: 0,
+            maxValue: 15,
+            symbol: smallTree,
+            label: "Small: 0–15 ft"
+          },
+          {
+            minValue: 15,
+            maxValue: 30,
+            symbol: mediumTree,
+            label: "Medium: >15–30 ft"
+          },
+          {
+            minValue: 30,
+            maxValue: 1000000,
+            symbol: largeTree,
+            label: "Large: >30 ft"
+          }
+        ]
+      };
+
+      // Challenge 4 — formatting lives on the layer, following Intro to FeatureLayer.
+      const fieldConfigurations = [
+        {
+          name: "Crown_Height",
+          alias: "Crown height (ft)",
+          fieldFormat: {
+            type: "number",
+            useGrouping: "always",
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1
+          }
+        },
+        {
+          name: "C_Storage",
+          alias: "Carbon storage (kg)",
+          fieldFormat: {
+            type: "number",
+            useGrouping: "always",
+            maximumFractionDigits: 0
+          }
+        }
+      ];
+
+      const popupTemplate = {
+        title: "Tree ID: {Tree_ID}",
+        content: [{
+          type: "fields",
+          fieldInfos: [
+            { fieldName: "Crown_Height" },
+            { fieldName: "C_Storage" }
+          ]
+        }]
+      };
+
+      // Challenge 2 — add a service-backed layer and navigate to its extent.
+      const featureLayer = new FeatureLayer({
+        url: "https://services.arcgis.com/V6ZHFr6zdgNZuVG0/arcgis/rest/services/Landscape_Trees/FeatureServer/0",
+        title: "Landscape Trees",
+        renderer,
+        fieldConfigurations,
+        popupTemplate,
+        outFields: ["Tree_ID", "Crown_Height", "C_Storage"]
+      });
+
+      viewElement.map.add(featureLayer);
+      await featureLayer.load();
+      await viewElement.goTo(featureLayer.fullExtent, { animate: false });
+    </script>
+  </body>
+</html>

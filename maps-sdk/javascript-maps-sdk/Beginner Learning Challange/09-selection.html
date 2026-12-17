@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>09 — Feature selection</title>
+    <!-- ArcGIS Maps SDK for JavaScript (CDN, as in the official samples). -->
+    <script type="module" src="https://js.arcgis.com/5.2/"></script>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      arcgis-map { display: block; height: 100%; width: 100%; }
+      .panel { background: white; color: #222; padding: 12px; width: 235px; max-height: 70vh; overflow: auto; font: 14px system-ui, sans-serif; }
+      fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+      label, select, button, input[type="range"] { display: block; margin: 6px 0; }
+      select, button, input[type="range"] { width: 100%; box-sizing: border-box; }
+      h3 { font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <!-- Related official sample/reference: https://developers.arcgis.com/javascript/latest/sample-code/view-hittest/ -->
+    <arcgis-map basemap="hybrid" center="-82.44, 35.61" zoom="15" popup-component-enabled popup-disabled>
+      <arcgis-zoom slot="top-left"></arcgis-zoom>
+      <arcgis-popup slot="popup"></arcgis-popup>
+      <arcgis-home slot="top-left"></arcgis-home>
+      <arcgis-layer-list slot="top-right"></arcgis-layer-list>
+      <arcgis-expand slot="top-right"><arcgis-basemap-gallery></arcgis-basemap-gallery></arcgis-expand>
+      <arcgis-legend slot="bottom-right"></arcgis-legend>
+      <arcgis-scale-bar slot="bottom-left"></arcgis-scale-bar>
+      <arcgis-expand slot="top-left" expanded>
+        <div class="panel">
+          <fieldset id="controls" disabled>
+            <legend>Tree layer</legend>
+            <label><input id="visibility" type="checkbox" checked> Show trees</label>
+            <label for="opacity">Opacity</label>
+            <input id="opacity" type="range" min="0" max="1" step="0.1" value="1">
+            <label for="visualization">Visualization</label>
+            <select id="visualization">
+              <option value="classified">Classified</option>
+              <option value="uniform">Uniform</option>
+            </select>
+              <label for="filter">Crown height</label>
+            <select id="filter">
+              <option value="1=1">All trees</option>
+              <option value="Crown_Height &gt;= 0 AND Crown_Height &lt;= 15">Small (up to 15 ft)</option>
+              <option value="Crown_Height &gt; 15 AND Crown_Height &lt;= 30">Medium (over 15 to 30 ft)</option>
+              <option value="Crown_Height &gt; 30 AND Crown_Height &lt;= 1000000">Large (over 30 ft)</option>
+            </select>
+  
+            <button id="reset" type="button">Reset</button>
+          </fieldset>
+          <h3>Filtered tree statistics</h3>
+          <p id="statistics" role="status">Loading…</p>
+          <p>Selected tree: <span id="selected-tree">None</span></p><p id="status" role="status">Loading layer…</p>
+        </div>
+      </arcgis-expand>
+    </arcgis-map>
+    <script type="module">
+      const [FeatureLayer, SimpleRenderer] = await $arcgis.import([
+        "@arcgis/core/layers/FeatureLayer.js",
+        "@arcgis/core/renderers/SimpleRenderer.js"
+      ]);
+
+      const viewElement = document.querySelector("arcgis-map");
+      await viewElement.viewOnReady();
+
+      // Challenge 3 — named symbols, as in Visualize data with class breaks.
+      const smallTree = {
+        type: "simple-marker", // autocasts as SimpleMarkerSymbol
+        color: "#a6d96a",
+        size: 6,
+        outline: { color: "white", width: 0.5 }
+      };
+
+      const mediumTree = {
+        type: "simple-marker",
+        color: "#16834a",
+        size: 9,
+        outline: { color: "white", width: 0.5 }
+      };
+
+      const largeTree = {
+        type: "simple-marker",
+        color: "#ef932d",
+        size: 12,
+        outline: { color: "white", width: 0.5 }
+      };
+
+      const renderer = {
+        type: "class-breaks", // autocasts as ClassBreaksRenderer
+        field: "Crown_Height",
+        legendOptions: { title: "Crown height (ft)" },
+        defaultSymbol: {
+          type: "simple-marker",
+          color: "gray",
+          size: 6
+        },
+        defaultLabel: "Other / no data",
+        classBreakInfos: [
+          {
+            minValue: 0,
+            maxValue: 15,
+            symbol: smallTree,
+            label: "Small: 0–15 ft"
+          },
+          {
+            minValue: 15,
+            maxValue: 30,
+            symbol: mediumTree,
+            label: "Medium: >15–30 ft"
+          },
+          {
+            minValue: 30,
+            maxValue: 1000000,
+            symbol: largeTree,
+            label: "Large: >30 ft"
+          }
+        ]
+      };
+
+      // Challenge 4 — formatting lives on the layer, following Intro to FeatureLayer.
+      const fieldConfigurations = [
+        {
+          name: "Crown_Height",
+          alias: "Crown height (ft)",
+          fieldFormat: {
+            type: "number",
+            useGrouping: "always",
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1
+          }
+        },
+        {
+          name: "C_Storage",
+          alias: "Carbon storage (kg)",
+          fieldFormat: {
+            type: "number",
+            useGrouping: "always",
+            maximumFractionDigits: 0
+          }
+        }
+      ];
+
+      const popupTemplate = {
+        title: "Tree ID: {Tree_ID}",
+        content: [{
+          type: "fields",
+          fieldInfos: [
+            { fieldName: "Crown_Height" },
+            { fieldName: "C_Storage" }
+          ]
+        }]
+      };
+
+      // Challenge 2 — add a service-backed layer and navigate to its extent.
+      const featureLayer = new FeatureLayer({
+        url: "https://services.arcgis.com/V6ZHFr6zdgNZuVG0/arcgis/rest/services/Landscape_Trees/FeatureServer/0",
+        title: "Landscape Trees",
+        renderer,
+        fieldConfigurations,
+        popupTemplate,
+        outFields: ["Tree_ID", "Crown_Height", "C_Storage"]
+      });
+
+      viewElement.map.add(featureLayer);
+      await featureLayer.load();
+      await viewElement.goTo(featureLayer.fullExtent, { animate: false });
+
+      // Challenge 5 — set component properties from JavaScript.
+      const home = document.querySelector("arcgis-home");
+      const legend = document.querySelector("arcgis-legend");
+      await home.componentOnReady();
+      await legend.componentOnReady();
+
+      const initialViewpoint = viewElement.viewpoint.clone();
+      home.viewpoint = initialViewpoint;
+      legend.legendStyle = { type: "card", layout: "stack" };
+
+      // Challenge 6 — keep the SDK renderer instances for reuse.
+      const classifiedRenderer = featureLayer.renderer;
+      const uniformRenderer = new SimpleRenderer({
+        symbol: {
+          type: "simple-marker",
+          color: "#28945c",
+          size: 8,
+          outline: { color: "white", width: 0.5 }
+        }
+      });
+
+      const visibility = document.querySelector("#visibility");
+      const opacity = document.querySelector("#opacity");
+      const visualization = document.querySelector("#visualization");
+      const resetButton = document.querySelector("#reset");
+
+      visibility.addEventListener("change", () => {
+        featureLayer.visible = visibility.checked;
+      });
+
+      opacity.addEventListener("input", () => {
+        featureLayer.opacity = Number(opacity.value);
+      });
+
+      visualization.addEventListener("change", () => {
+        if (visualization.value === "uniform") {
+          featureLayer.renderer = uniformRenderer;
+        } else {
+          featureLayer.renderer = classifiedRenderer;
+        }
+      });
+
+      function resetLayer() {
+        featureLayer.visible = true;
+        featureLayer.opacity = 1;
+        featureLayer.renderer = classifiedRenderer;
+        visibility.checked = true;
+        opacity.value = 1;
+        visualization.value = "classified";
+      }
+
+      // Challenge 7 — filter the service-backed layer using SQL.
+      const filter = document.querySelector("#filter");
+
+      function applyFilter() {
+        featureLayer.definitionExpression = filter.value;
+      }
+
+      filter.addEventListener("change", async () => {
+        applyFilter();
+        clearSelection();
+        await updateStatistics();
+      });
+
+      // Challenge 8 — query the service, not just features in the view.
+      const statistics = document.querySelector("#statistics");
+
+      async function updateStatistics() {
+        statistics.textContent = "Loading statistics…";
+        // Prevent another filter change while this small exercise queries.
+        filter.disabled = true;
+        resetButton.disabled = true;
+
+        try {
+          const query = featureLayer.createQuery();
+          query.returnGeometry = false;
+
+          const count = await featureLayer.queryFeatureCount(query);
+
+          query.outFields = [];
+          query.outStatistics = [
+            {
+              onStatisticField: "Crown_Height",
+              outStatisticFieldName: "average_height",
+              statisticType: "avg"
+            },
+            {
+              onStatisticField: "Crown_Height",
+              outStatisticFieldName: "maximum_height",
+              statisticType: "max"
+            }
+          ];
+
+          const result = await featureLayer.queryFeatures(query);
+          const attributes = result.features[0]?.attributes;
+          const average = attributes?.average_height;
+          const maximum = attributes?.maximum_height;
+
+          statistics.textContent =
+            "Count: " + count +
+            " | Average: " + (average == null ? "N/A" : average.toFixed(1) + " ft") +
+            " | Maximum: " + (maximum == null ? "N/A" : maximum.toFixed(1) + " ft");
+        } catch (error) {
+          statistics.textContent = "Statistics query failed.";
+          console.error(error);
+        } finally {
+          filter.disabled = false;
+          resetButton.disabled = false;
+        }
+      }
+
+      // Challenge 9 — hitTest against the tree layer and highlight a result.
+      const layerView = await viewElement.whenLayerView(featureLayer);
+      const popup = document.querySelector("arcgis-popup");
+      await popup.componentOnReady();
+      const selectedTree = document.querySelector("#selected-tree");
+      let highlight;
+
+      function clearSelection() {
+        if (highlight) {
+          highlight.remove();
+          highlight = null;
+        }
+        selectedTree.textContent = "None";
+        popup.open = false;
+      }
+
+      async function selectTree(event) {
+        const response = await viewElement.hitTest(event.detail, {
+          include: featureLayer
+        });
+
+        clearSelection();
+
+        const result = response.results.find((result) =>
+          result.type === "graphic" && result.graphic.layer === featureLayer
+        );
+
+        if (result && featureLayer.visible) {
+          const graphic = result.graphic;
+          highlight = layerView.highlight(graphic);
+          selectedTree.textContent = graphic.attributes.Tree_ID ?? graphic.getObjectId();
+
+          // Open the explicit Popup component using the selected Graphic.
+          popup.location = event.detail.mapPoint;
+          popup.features = [graphic];
+          popup.open = true;
+        }
+      }
+
+      viewElement.addEventListener("arcgisViewClick", selectTree);
+
+      resetButton.addEventListener("click", async () => {
+        resetLayer();
+        filter.value = "1=1";
+        applyFilter();
+        clearSelection();
+        await updateStatistics();
+      });
+
+      document.querySelector("#controls").disabled = false;
+      document.querySelector("#status").textContent = "Ready";
+
+      await updateStatistics();
+    </script>
+  </body>
+</html>
