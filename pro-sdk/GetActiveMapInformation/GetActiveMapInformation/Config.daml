@@ -1,0 +1,37 @@
+﻿<ArcGIS defaultAssembly="GetActiveMapInformation.dll" defaultNamespace="GetActiveMapInformation" xmlns="http://schemas.esri.com/DADF/Registry" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://schemas.esri.com/DADF/Registry file:///C:/Program%20Files/ArcGIS/Pro/bin/ArcGIS.Desktop.Framework.xsd">
+  <AddInInfo id="{1a1bdb6d-b02f-45b1-9eb3-4e50df391fec}" version="1.0" desktopVersion="3.8.4371" product="ArcGISPro">
+    <Name>GetActiveMapInformation</Name>
+    <Description>GetActiveMapInformation description</Description>
+    <Image>Images\AddinDesktop32.png</Image>
+    <Author>Developer-Support</Author>
+    <Company>Acme</Company>
+    <Date>12/23/2026 7:04:14 AM</Date>
+    <Subject>Framework</Subject>
+    <!-- Note subject can be one or more of these topics:
+                    Content, Framework, Editing, Geodatabase, Geometry, Geoprocessing, Layouts, Map Authoring, Map Exploration -->
+  </AddInInfo>
+  <modules>
+    <insertModule id="GetActiveMapInformation_Module" className="Module1" autoLoad="false" caption="Module1">
+      <!-- uncomment to have the control hosted on a separate tab-->
+      <tabs>
+        <!--<tab id="GetActiveMapInformation_Tab1" caption="New Tab">
+          <group refID="GetActiveMapInformation_Group1"/>
+        </tab>-->
+      </tabs>
+      <groups>
+        <!-- comment this out if you have no controls on the Addin tab to avoid
+              an empty group-->
+        <group id="GetActiveMapInformation_Group1" caption="Group 1" appearsOnAddInTab="true">
+          <!-- host controls within groups -->
+          <button refID="GetActiveMapInformation_GetActiveMapInformationButton" size="large" />
+        </group>
+      </groups>
+      <controls>
+        <!-- add your controls here -->
+        <button id="GetActiveMapInformation_GetActiveMapInformationButton" caption="Get Active Map Information" className="GetActiveMapInformationButton" loadOnClick="true" smallImage="GenericButtonBlue16" largeImage="GenericButtonBlue32">
+          <tooltip heading="Tooltip Heading">Click to show information about the active map or scene<disabledText /></tooltip>
+        </button>
+      </controls>
+    </insertModule>
+  </modules>
+</ArcGIS>
